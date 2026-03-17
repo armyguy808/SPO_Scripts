@@ -1,0 +1,47 @@
+# Site + library default sensitivity labels for one SPO site
+
+$adminUrl = "https://contoso-admin.sharepoint.com"
+$siteUrl  = "https://contoso.sharepoint.com/sites/YourSite"
+
+# Connect to SPO admin
+Connect-SPOService -Url $adminUrl
+
+# Get site label GUID
+$spoSite = Get-SPOSite -Identity $siteUrl
+$siteLabelGuid = $spoSite.SensitivityLabel
+
+# Connect to the site with PnP
+Connect-PnPOnline -Url $siteUrl -Interactive
+
+# Get all available sensitivity labels in the tenant so we can resolve GUID -> name
+$allLabels = Get-PnPAvailableSensitivityLabel
+
+# Resolve site label name
+$siteLabel = $allLabels | Where-Object { $_.Id -eq $siteLabelGuid }
+
+Write-Host "Site URL: $siteUrl"
+Write-Host "Site Label GUID: $siteLabelGuid"
+Write-Host "Site Label Name: $($siteLabel.DisplayName)"
+Write-Host ""
+
+# Get document libraries and read the default library label property
+$libraries = Get-PnPList | Where-Object {
+    $_.BaseTemplate -eq 101 -and
+    -not $_.Hidden
+}
+
+$result = foreach ($lib in $libraries) {
+    # Ensure the property is loaded
+    Get-PnPProperty -ClientObject $lib -Property Title, DefaultSensitivityLabelForLibrary | Out-Null
+
+    $libLabelGuid = $lib.DefaultSensitivityLabelForLibrary
+    $libLabel = $allLabels | Where-Object { $_.Id -eq $libLabelGuid }
+
+    [pscustomobject]@{
+        LibraryName       = $lib.Title
+        LibraryLabelGuid  = $libLabelGuid
+        LibraryLabelName  = $libLabel.DisplayName
+    }
+}
+
+$result | Format-Table -AutoSize
